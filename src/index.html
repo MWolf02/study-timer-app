@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studie Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap');
+        body { font-family: 'Urbanist', sans-serif; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 9999px; }
+        
+        .tab-btn { border-bottom-width: 2px; border-color: transparent; }
+        .tab-btn.active { color: #10b981; border-color: #10b981; font-weight: 700; }
+        .tab-btn:not(.active) { color: #94a3b8; }
+        .tab-btn:not(.active):hover { color: #e2e8f0; }
+        
+        .week-row { cursor: pointer; transition: background-color 0.2s; }
+        .week-row:hover { background-color: rgba(30, 41, 59, 0.8); }
+        .week-row.locked { background-color: rgba(16, 185, 129, 0.1); border-left: 3px solid #10b981; }
+        
+        .time-cell { cursor: pointer; transition: all 0.2s; border-radius: 6px; padding: 4px 8px; display: inline-block;}
+        .time-cell:hover { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
+    </style>
+</head>
+<body class="bg-[#0f1117] text-slate-100 min-h-screen p-8 relative">
+
+    <div class="max-w-5xl mx-auto">
+        
+        <header class="flex justify-between items-end mb-6">
+            <div>
+                <h1 class="text-4xl font-bold tracking-tight bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">Study Tracker</h1>
+            </div>
+            <div id="live-timer-banner" class="hidden items-center gap-3 bg-emerald-950/40 border border-emerald-500/30 px-4 py-2 rounded-full">
+                <span class="flex h-3 w-3 relative">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                </span>
+                <span id="live-timer-text" class="text-emerald-300 font-semibold tracking-wide text-sm"></span>
+            </div>
+        </header>
+
+        <nav class="flex space-x-6 mb-8 border-b border-slate-800 overflow-x-auto">
+            <button onclick="switchTab('timers')" id="nav-timers" class="tab-btn active pb-3 text-lg transition-all whitespace-nowrap"><i class="fa-solid fa-hourglass-half mr-2"></i>Dagens Timer</button>
+            <button onclick="switchTab('stats')" id="nav-stats" class="tab-btn pb-3 text-lg transition-all whitespace-nowrap"><i class="fa-solid fa-chart-pie mr-2"></i>Ugentlig Statistik</button>
+            <button onclick="switchTab('progress')" id="nav-progress" class="tab-btn pb-3 text-lg transition-all whitespace-nowrap"><i class="fa-solid fa-chart-line mr-2"></i>Progress Tracker</button>
+        </nav>
+
+        <div id="page-timers" class="block space-y-6 animate-fade-in">
+            <div class="bg-[#161a23] border border-slate-800/80 rounded-2xl p-8">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h2 class="text-xl font-semibold text-slate-300">Fokuseret Arbejde</h2>
+                    <div class="flex items-center gap-3 bg-[#0f1117] p-2 rounded-xl border border-slate-700">
+                        <span class="text-sm text-slate-400 pl-2"><i class="fa-solid fa-tag mr-1"></i> Aktivitet:</span>
+                        <select id="global-tag-selector" class="bg-transparent text-emerald-400 text-sm font-semibold outline-none cursor-pointer">
+                            <option value="Generelt">Generelt</option>
+                            <option value="Læsning">Læsning</option>
+                            <option value="Opgaver">Opgaver</option>
+                            <option value="Projekt">Projekt</option>
+                            <option value="Forelæsning">Forelæsning</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="quick-controls-container" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+            </div>
+        </div>
+
+        <div id="page-stats" class="hidden space-y-6">
+            <section class="bg-[#161a23]/50 border border-slate-800 rounded-2xl p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold tracking-tight text-slate-200">Ugentligt Skema</h2>
+                    <span class="text-xs text-slate-500"><i class="fa-solid fa-info-circle mr-1"></i>Klik på en uge for at se detaljer & redigere</span>
+                </div>
+                <div class="overflow-x-auto rounded-xl border border-slate-800 bg-[#0f1117]/50">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr id="table-header-row" class="bg-[#161a23]/90 border-b border-slate-800 text-slate-400 font-medium text-sm">
+                                </tr>
+                        </thead>
+                        <tbody id="stats-table-body" class="divide-y divide-slate-800/50 text-sm"></tbody>
+                    </table>
+                </div>
+                <div id="no-data-msg" class="hidden text-center py-12 text-slate-500">Ingen data registreret endnu.</div>
+            </section>
+
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-[#161a23]/50 border border-slate-800 rounded-2xl p-6 flex flex-col items-center">
+                    <div class="flex justify-between items-center w-full mb-6 gap-2">
+                        <h3 id="chart-title" class="text-lg font-bold tracking-tight text-slate-300 truncate">Procentvis Fordeling</h3>
+                        <select id="stats-tag-selector" onchange="updateStatsDisplay(lockedWeekLabel || currentWeekLabel)" class="bg-[#0f1117] border border-slate-700 text-slate-300 text-xs rounded-lg p-2 outline-none cursor-pointer">
+                            <option value="all">Alle Aktiviteter</option>
+                            <option value="Generelt">Generelt</option>
+                            <option value="Læsning">Læsning</option>
+                            <option value="Opgaver">Opgaver</option>
+                            <option value="Projekt">Projekt</option>
+                            <option value="Forelæsning">Forelæsning</option>
+                        </select>
+                    </div>
+                    <div class="relative w-64 h-64"><canvas id="distribution-chart"></canvas></div>
+                </div>
+                
+                <div class="bg-[#161a23]/50 border border-slate-800 rounded-2xl p-6 flex flex-col">
+                    <h3 class="text-lg font-bold tracking-tight text-slate-300 mb-6">Overblik <span id="overview-subtitle" class="text-sm font-normal text-emerald-400 ml-2"></span></h3>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-[#0f1117]/60 border border-slate-800 p-4 rounded-xl flex flex-col justify-center">
+                            <span class="text-xs text-slate-500 block uppercase font-semibold">Total studietid</span>
+                            <span id="overview-total" class="text-2xl font-bold mt-1 text-slate-200">-</span>
+                        </div>
+                        <div class="bg-[#0f1117]/60 border border-slate-800 p-4 rounded-xl flex flex-col justify-center">
+                            <span class="text-xs text-slate-500 block uppercase font-semibold">Mest aktive fag</span>
+                            <span id="overview-favorite" class="text-sm font-bold mt-2 text-emerald-400 block line-clamp-2">-</span>
+                        </div>
+                        <div class="bg-[#0f1117]/60 border border-slate-800 p-4 rounded-xl flex flex-col justify-center">
+                            <span class="text-xs text-slate-500 block uppercase font-semibold">Dgl. Gennemsnit</span>
+                            <span id="overview-avg" class="text-xl font-bold mt-1 text-slate-200">-</span>
+                        </div>
+                        <div class="bg-[#0f1117]/60 border border-slate-800 p-4 rounded-xl flex flex-col justify-center">
+                            <span class="text-xs text-slate-500 block uppercase font-semibold"><i class="fa-solid fa-trophy text-yellow-500 mr-1"></i>Bedste Studie-dag (All-Time)</span>
+                            <span id="overview-bestday-date" class="text-sm font-bold mt-1 text-slate-300">-</span>
+                            <span id="overview-bestday-time" class="text-xl font-bold text-cyan-400">-</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div id="page-progress" class="hidden space-y-6">
+            <section class="bg-[#161a23]/50 border border-slate-800 rounded-2xl p-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h2 class="text-2xl font-bold tracking-tight text-slate-200">Udvikling over tid</h2>
+                    <div class="flex gap-3">
+                        <select id="filter-tag" onchange="updateProgressChart()" class="bg-[#0f1117] border border-slate-700 text-slate-300 text-sm rounded-lg p-2.5 outline-none">
+                            <option value="all">Alle Aktiviteter</option>
+                            <option value="Generelt">Generelt</option>
+                            <option value="Læsning">Læsning</option>
+                            <option value="Opgaver">Opgaver</option>
+                            <option value="Projekt">Projekt</option>
+                            <option value="Forelæsning">Forelæsning</option>
+                        </select>
+                        <select id="filter-subject" onchange="updateProgressChart()" class="bg-[#0f1117] border border-slate-700 text-slate-300 text-sm rounded-lg p-2.5 outline-none">
+                            <option value="combined">Samlet Trend (Total)</option>
+                            <option value="all">Alle Fag (Opdelt)</option>
+                        </select>
+                        <select id="filter-time" onchange="updateProgressChart()" class="bg-[#0f1117] border border-slate-700 text-slate-300 text-sm rounded-lg p-2.5 outline-none">
+                            <option value="day">Dagligt (Seneste 14 dage)</option>
+                            <option value="week">Ugentligt (Seneste 8 uger)</option>
+                            <option value="month">Månedligt (Alt)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="relative w-full h-96"><canvas id="progress-line-chart"></canvas></div>
+            </section>
+        </div>
+
+    </div>
+
+    <div id="session-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#161a23] border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+            <div class="p-5 border-b border-slate-800 flex justify-between items-center bg-[#0f1117]">
+                <div>
+                    <h3 id="modal-title" class="text-lg font-bold text-slate-100">Sessioner</h3>
+                    <p id="modal-subtitle" class="text-xs text-slate-400 mt-1"></p>
+                </div>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-white transition-colors"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div id="modal-content" class="p-5 overflow-y-auto space-y-4">
+                </div>
+        </div>
+    </div>
+
+    <div id="idle-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#161a23] border border-orange-500/40 rounded-2xl w-full max-w-md shadow-2xl p-6 text-center space-y-4">
+            <div class="w-16 h-16 bg-orange-500/10 border border-orange-500/30 text-orange-400 rounded-full flex items-center justify-center mx-auto text-2xl animate-pulse">
+                <i class="fa-solid fa-moon"></i>
+            </div>
+            <div>
+                <h3 class="text-xl font-bold text-slate-100">Inaktivitet registreret</h3>
+                <p class="text-sm text-slate-400 mt-2">Du har været væk fra computeren i <span id="idle-modal-time" class="text-orange-400 font-bold">0 min og 0 sek</span>.</p>
+                <p class="text-xs text-slate-500 mt-1">Hvad skal vi gøre med den tid, du var væk?</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button onclick="resolveIdle(true)" class="bg-orange-600 hover:bg-orange-700 text-white p-3 rounded-xl font-semibold text-sm transition-colors">
+                    <i class="fa-solid fa-scissors mr-1"></i> Træk tiden fra
+                </button>
+                <button onclick="resolveIdle(false)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 p-3 rounded-xl font-semibold text-sm transition-colors">
+                    <i class="fa-solid fa-eye mr-1"></i> Behold tiden
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        Chart.register(ChartDataLabels);
+
+        let myPieChart = null;
+        let myLineChart = null;
+        let activeTimerLocal = null;
+        let subjectsLocal = [];
+        let todayStatsLocal = {};
+        let allSessionsLocal = [];
+        let weeklyStatsLocal = null;
+        
+        let lockedWeekLabel = null;
+        let currentWeekLabel = '';  
+        
+        let currentModalDate = null;
+        let currentModalSubject = null;
+
+        let activeIdleSeconds = 0;
+
+        const TAGS = ['Generelt', 'Læsning', 'Opgaver', 'Projekt', 'Forelæsning'];
+
+        function switchTab(tabId) {
+            ['timers', 'stats', 'progress'].forEach(id => {
+                document.getElementById(`page-${id}`).classList.add('hidden');
+                document.getElementById(`nav-${id}`).classList.remove('active');
+            });
+            document.getElementById(`page-${tabId}`).classList.remove('hidden');
+            document.getElementById(`nav-${tabId}`).classList.add('active');
+
+            if(tabId === 'progress') updateProgressChart();
+            if(tabId === 'stats') {
+                updateStatsDisplay(lockedWeekLabel || currentWeekLabel);
+            }
+        }
+
+        function formatSecondsToDisplay(totalSeconds) {
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function formatSecondsToHoursMinutes(totalSeconds) {
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            return `${hours}:${minutes.toString().padStart(2, '0')}`;
+        }
+
+        function getBackendWeekLabel(dateObj) {
+            const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+            const dayNum = d.getUTCDay() || 7;
+            d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+            return `Uge ${weekNo}, ${dateObj.getFullYear()}`;
+        }
+
+        async function handleToggle(subjectId) {
+            const tag = document.getElementById('global-tag-selector').value;
+            await window.studyTracker.toggleTimer(subjectId, tag);
+            refreshData();
+        }
+
+        function renderTimers() {
+            const container = document.getElementById('quick-controls-container');
+            container.innerHTML = '';
+            subjectsLocal.forEach(subj => {
+                const isActive = activeTimerLocal && activeTimerLocal.subjectId === subj.id;
+                let accumulatedToday = todayStatsLocal[subj.id] || 0;
+                
+                if (isActive) {
+                    accumulatedToday += Math.floor((Date.now() - new Date(activeTimerLocal.startTime).getTime()) / 1000);
+                }
+                
+                const btn = document.createElement('button');
+                btn.id = `btn-${subj.id}`;
+                if (isActive) {
+                    btn.className = "group flex flex-col items-center justify-center p-6 rounded-xl border-2 border-emerald-500/50 bg-emerald-950/20 hover:bg-emerald-900/30 transition-all duration-200";
+                    btn.innerHTML = `
+                        <span class="text-sm text-emerald-400 font-bold mb-1 text-center">${subj.name.substring(0,35)}</span>
+                        <span id="live-time-${subj.id}" class="text-3xl font-bold text-slate-100 my-2">00:00:00</span>
+                        <span class="text-sm text-emerald-500 font-medium"><i class="fa-solid fa-stop mr-1"></i>Stands</span>
+                        <div class="mt-4 pt-3 border-t border-emerald-500/20 w-full text-center">
+                            <span class="text-xs text-slate-400">Total i dag: <span id="accumulated-${subj.id}" class="font-bold">${formatSecondsToHoursMinutes(accumulatedToday)}</span></span>
+                        </div>
+                    `;
+                } else {
+                    btn.className = "group flex flex-col items-center justify-center p-6 rounded-xl border-2 border-slate-800 bg-[#0f1117] hover:border-slate-600 transition-all duration-200";
+                    btn.innerHTML = `
+                        <span class="text-sm text-slate-300 group-hover:text-slate-100 font-bold mb-1 text-center">${subj.name.substring(0,35)}</span>
+                        <span class="text-3xl font-bold text-slate-600 my-2">00:00:00</span>
+                        <span class="text-sm text-slate-500 group-hover:text-emerald-400 font-medium transition-colors"><i class="fa-solid fa-play mr-1"></i>Start</span>
+                        <div class="mt-4 pt-3 border-t border-slate-800 w-full text-center">
+                            <span class="text-xs text-slate-500">Total i dag: <span class="font-bold">${formatSecondsToHoursMinutes(accumulatedToday)}</span></span>
+                        </div>
+                    `;
+                }
+                btn.onclick = () => handleToggle(subj.id);
+                container.appendChild(btn);
+            });
+        }
+
+        function renderWeeklyTable() {
+            const stats = weeklyStatsLocal;
+            const headerRow = document.getElementById('table-header-row');
+            headerRow.innerHTML = '<th class="p-4 w-32">Uge</th>';
+            subjectsLocal.forEach(subj => {
+                headerRow.innerHTML += `<th class="p-4 text-slate-300 font-semibold">${subj.name.substring(0,12)}...</th>`;
+            });
+            headerRow.innerHTML += '<th class="p-4 text-slate-200 font-bold text-right">Total</th>';
+
+            const tbody = document.getElementById('stats-table-body');
+            tbody.innerHTML = '';
+            
+            const weeksList = Object.entries(stats.weeks).map(([weekLabel, totals]) => ({ weekLabel, totals }));
+            weeksList.sort((a, b) => b.weekLabel.localeCompare(a.weekLabel)); 
+
+            if (weeksList.length === 0) {
+                document.getElementById('no-data-msg').classList.remove('hidden');
+            } else {
+                document.getElementById('no-data-msg').classList.add('hidden');
+                
+                weeksList.forEach(week => {
+                    let totalSec = 0;
+                    let rowHTML = `<td class="p-4 font-semibold text-slate-300">${week.weekLabel}</td>`;
+                    
+                    subjectsLocal.forEach(subj => {
+                        const sec = week.totals[subj.id] || 0;
+                        totalSec += sec;
+                        rowHTML += `<td class="p-4 text-slate-400">${formatSecondsToHoursMinutes(sec)}</td>`;
+                    });
+                    rowHTML += `<td class="p-4 text-emerald-400 font-bold text-right">${formatSecondsToHoursMinutes(totalSec)}</td>`;
+                    
+                    const tr = document.createElement('tr');
+                    tr.className = `week-row border-b border-slate-800/50 ${lockedWeekLabel === week.weekLabel ? 'locked' : ''}`;
+                    tr.innerHTML = rowHTML;
+                    
+                    tr.onmouseenter = () => { if(!lockedWeekLabel) updateStatsDisplay(week.weekLabel); };
+                    tr.onmouseleave = () => { if(!lockedWeekLabel) updateStatsDisplay(currentWeekLabel); };
+                    tr.onclick = () => toggleWeekLock(week.weekLabel);
+                    
+                    tbody.appendChild(tr);
+
+                    const detailTr = document.createElement('tr');
+                    detailTr.id = `detail-${week.weekLabel}`;
+                    detailTr.className = lockedWeekLabel === week.weekLabel ? 'bg-[#0f1117]' : 'hidden';
+                    const colspan = subjectsLocal.length + 2;
+                    detailTr.innerHTML = `<td colspan="${colspan}" class="p-0 border-b border-slate-800"></td>`;
+                    
+                    if (lockedWeekLabel === week.weekLabel) {
+                        buildDetailGrid(week.weekLabel, detailTr.querySelector('td'));
+                    }
+                    
+                    tbody.appendChild(detailTr);
+                });
+            }
+        }
+
+        function toggleWeekLock(weekLabel) {
+            if (lockedWeekLabel === weekLabel) {
+                lockedWeekLabel = null; 
+            } else {
+                lockedWeekLabel = weekLabel; 
+            }
+            renderWeeklyTable(); 
+            updateStatsDisplay(lockedWeekLabel || currentWeekLabel);
+        }
+
+        function buildDetailGrid(weekLabel, containerTd) {
+            const daysOfWeek = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
+            const weekSessions = allSessionsLocal.filter(s => getBackendWeekLabel(new Date(s.startTime)) === weekLabel);
+            
+            let monDate = new Date();
+            if (weekSessions.length > 0) {
+                const d = new Date(weekSessions[0].startTime);
+                const day = d.getDay() || 7;
+                d.setDate(d.getDate() - day + 1);
+                monDate = d;
+            }
+
+            let html = `
+                <div class="p-6">
+                    <h4 class="text-emerald-400 font-bold mb-4 text-sm uppercase tracking-wider"><i class="fa-solid fa-calendar-week mr-2"></i>Dagligt overblik for ${weekLabel}</h4>
+                    <table class="w-full text-sm text-left border-collapse bg-[#161a23] rounded-lg overflow-hidden border border-slate-700">
+                        <thead class="bg-[#1e2532]">
+                            <tr>
+                                <th class="p-3 text-slate-300 border-b border-slate-700">Dag</th>
+            `;
+            subjectsLocal.forEach(subj => {
+                html += `<th class="p-3 text-slate-300 border-b border-slate-700">${subj.name.substring(0,15)}...</th>`;
+            });
+            html += `</tr></thead><tbody class="divide-y divide-slate-700/50">`;
+
+            for (let i = 0; i < 7; i++) {
+                let currDate = new Date(monDate);
+                currDate.setDate(currDate.getDate() + i);
+                const dateStr = currDate.toDateString();
+                const displayDate = `${daysOfWeek[i]} (${currDate.getDate()}/${currDate.getMonth()+1})`;
+
+                html += `<tr class="hover:bg-slate-800/30">
+                            <td class="p-3 font-medium text-slate-400">${displayDate}</td>`;
+                
+                subjectsLocal.forEach(subj => {
+                    const dailySessions = weekSessions.filter(s => s.subjectId === subj.id && new Date(s.startTime).toDateString() === dateStr);
+                    const totalSec = dailySessions.reduce((sum, s) => sum + s.duration, 0);
+                    
+                    if (totalSec > 0) {
+                        html += `<td class="p-3"><span class="time-cell font-bold text-emerald-400" onclick="openSessionModal('${dateStr}', '${subj.id}')">${formatSecondsToHoursMinutes(totalSec)}</span></td>`;
+                    } else {
+                        html += `<td class="p-3 text-slate-600">-</td>`;
+                    }
+                });
+                html += `</tr>`;
+            }
+            html += `</tbody></table></div>`;
+            containerTd.innerHTML = html;
+        }
+
+        function updateStatsDisplay(targetWeekLabel) {
+            const statTagFilter = document.getElementById('stats-tag-selector').value;
+
+            document.getElementById('overview-subtitle').innerText = `(${targetWeekLabel})`;
+            document.getElementById('chart-title').innerText = `Fordeling (${targetWeekLabel})`;
+
+            let grandTotal = 0;
+            const daysMap = {};
+            const subjectTotals = {};
+            subjectsLocal.forEach(s => subjectTotals[s.id] = 0);
+
+            let targetSessions = allSessionsLocal.filter(s => getBackendWeekLabel(new Date(s.startTime)) === targetWeekLabel);
+
+            if (statTagFilter !== 'all') {
+                targetSessions = targetSessions.filter(s => (s.tag || 'Generelt') === statTagFilter);
+            }
+
+            targetSessions.forEach(s => {
+                grandTotal += s.duration;
+                const dStr = new Date(s.startTime).toDateString();
+                daysMap[dStr] = (daysMap[dStr] || 0) + s.duration;
+                subjectTotals[s.subjectId] += s.duration;
+            });
+
+            let fav = 'Ingen data'; let maxS = 0;
+            subjectsLocal.forEach(subj => {
+                if(subjectTotals[subj.id] > maxS) { maxS = subjectTotals[subj.id]; fav = subj.name; }
+            });
+            document.getElementById('overview-total').innerText = formatSecondsToHoursMinutes(grandTotal);
+            document.getElementById('overview-favorite').innerText = fav;
+
+            const activeDays = Object.keys(daysMap).length;
+            if (activeDays === 0) {
+                document.getElementById('overview-avg').innerText = "0:00";
+            } else {
+                document.getElementById('overview-avg').innerText = formatSecondsToHoursMinutes(Math.floor(grandTotal / activeDays)) + " / dag";
+            }
+
+            const chartData = subjectsLocal.map(subj => subjectTotals[subj.id]);
+            updatePieChart(chartData, subjectsLocal.map(s => s.name.substring(0, 15) + '...'));
+        }
+
+        function calculateAllTimeBestDay() {
+            const allDaysMap = {};
+            allSessionsLocal.forEach(s => {
+                const dStr = new Date(s.startTime).toDateString();
+                allDaysMap[dStr] = (allDaysMap[dStr] || 0) + s.duration;
+            });
+
+            let bestDayStr = ''; let bestSec = 0;
+            for(const [d, sec] of Object.entries(allDaysMap)) {
+                if(sec > bestSec) { bestSec = sec; bestDayStr = d; }
+            }
+            
+            if (bestSec > 0) {
+                document.getElementById('overview-bestday-date').innerText = new Date(bestDayStr).toLocaleDateString('da-DK', {day: 'numeric', month: 'short', year: 'numeric'});
+                document.getElementById('overview-bestday-time').innerText = formatSecondsToHoursMinutes(bestSec);
+            } else {
+                document.getElementById('overview-bestday-date').innerText = "Ingen data endnu";
+                document.getElementById('overview-bestday-time').innerText = "-";
+            }
+        }
+
+        // FIXET: Procenter regnes nu live ud fra datasættet, og tooltip viser H:MM format
+        function updatePieChart(dataArray, labelArray) {
+            const ctx = document.getElementById('distribution-chart').getContext('2d');
+
+            if (myPieChart) {
+                myPieChart.data.labels = labelArray;
+                myPieChart.data.datasets[0].data = dataArray;
+                myPieChart.update();
+            } else {
+                myPieChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labelArray,
+                        datasets: [{ data: dataArray, backgroundColor: ['#10b981', '#06b6d4', '#f59e0b'], borderColor: '#161a23', borderWidth: 4 }]
+                    },
+                    plugins: [ChartDataLabels],
+                    options: { 
+                        responsive: true, maintainAspectRatio: false, 
+                        plugins: { 
+                            legend: { position: 'bottom', labels: { color: '#94a3b8' } },
+                            datalabels: {
+                                color: '#ffffff', font: { weight: 'bold', size: 14 },
+                                formatter: (value, chartCtx) => {
+                                    // Beregner summen 100% dynamisk ud fra den aktive data i grafen
+                                    const dataset = chartCtx.chart.data.datasets[chartCtx.datasetIndex];
+                                    const total = dataset.data.reduce((a, b) => Number(a) + Number(b), 0);
+                                    if(total === 0 || value === 0) return '';
+                                    let pct = Math.round((value / total) * 100);
+                                    return pct > 4 ? pct + '%' : '';
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const label = context.label || '';
+                                        const value = context.raw || 0;
+                                        // Viser i formatet "Fagnavn: H:MM" i stedet for rå sekunder
+                                        return ` ${label}: ${formatSecondsToHoursMinutes(value)}`;
+                                    }
+                                }
+                            }
+                        }, cutout: '55%' 
+                    }
+                });
+            }
+        }
+
+        function openSessionModal(dateStr, subjectId) {
+            currentModalDate = dateStr;
+            currentModalSubject = subjectId;
+            
+            const subj = subjectsLocal.find(s => s.id === subjectId);
+            const targetDate = new Date(dateStr);
+            
+            document.getElementById('modal-title').innerText = `${subj ? subj.name.substring(0,30) : 'Fag'}...`;
+            document.getElementById('modal-subtitle').innerText = targetDate.toLocaleDateString('da-DK', {weekday:'long', day:'numeric', month:'long'});
+
+            const content = document.getElementById('modal-content');
+            content.innerHTML = '';
+
+            const daySessions = allSessionsLocal.filter(s => s.subjectId === subjectId && new Date(s.startTime).toDateString() === dateStr);
+
+            if (daySessions.length === 0) {
+                content.innerHTML = '<p class="text-slate-500 text-center py-6">Ingen sessioner tilbage her.</p>';
+            } else {
+                daySessions.forEach(s => {
+                    const startTimeStr = new Date(s.startTime).toLocaleTimeString('da-DK', {hour: '2-digit', minute:'2-digit'});
+                    const currentMins = Math.round(s.duration / 60);
+                    const currentTag = s.tag || 'Generelt';
+                    
+                    let tagOptionsHTML = TAGS.map(t => `<option value="${t}" ${t === currentTag ? 'selected' : ''}>${t}</option>`).join('');
+
+                    content.innerHTML += `
+                        <div class="bg-[#0f1117] p-5 rounded-xl border border-slate-700 flex flex-col gap-3">
+                            <div class="flex justify-between items-center">
+                                <span class="block text-slate-300 text-sm"><i class="fa-regular fa-clock mr-1"></i> Startet kl. ${startTimeStr}</span>
+                                <span class="block text-emerald-400 font-bold text-lg">${formatSecondsToHoursMinutes(s.duration)}</span>
+                            </div>
+                            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between border-t border-slate-800 pt-3 mt-1 gap-4">
+                                <div class="flex items-center gap-2">
+                                    <input type="number" id="edit-mins-${s.id}" value="${currentMins}" min="0" class="w-16 bg-[#161a23] border border-slate-600 rounded-lg p-1.5 text-slate-200 text-center outline-none focus:border-cyan-500"> 
+                                    <span class="text-slate-400 text-sm mr-2">min</span>
+                                    <select id="edit-tag-${s.id}" class="bg-[#161a23] border border-slate-600 rounded-lg p-1.5 text-emerald-400 text-sm outline-none focus:border-cyan-500">
+                                        ${tagOptionsHTML}
+                                    </select>
+                                </div>
+                                <div class="flex gap-2 w-full sm:w-auto justify-end">
+                                    <button onclick="saveSessionEdit('${s.id}')" class="bg-slate-800 hover:bg-cyan-900 text-cyan-400 px-3 py-1.5 rounded-lg text-sm transition-colors"><i class="fa-solid fa-check mr-1"></i> Gem</button>
+                                    <button onclick="deleteSessionDirect('${s.id}')" class="bg-slate-800 hover:bg-rose-900 text-rose-400 px-3 py-1.5 rounded-lg text-sm transition-colors"><i class="fa-solid fa-trash mr-1"></i> Slet</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            document.getElementById('session-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            currentModalDate = null;
+            currentModalSubject = null;
+            document.getElementById('session-modal').classList.add('hidden');
+        }
+
+        async function saveSessionEdit(sessionId) {
+            const inputVal = document.getElementById('edit-mins-' + sessionId).value;
+            const newTag = document.getElementById('edit-tag-' + sessionId).value;
+
+            if (inputVal !== null && !isNaN(inputVal) && inputVal.trim() !== "") {
+                const newSeconds = parseInt(inputVal, 10) * 60;
+                await window.studyTracker.updateSession(sessionId, newSeconds, newTag);
+                await refreshData(); 
+                
+                if (currentModalDate && currentModalSubject) {
+                    openSessionModal(currentModalDate, currentModalSubject);
+                }
+            }
+        }
+
+        async function deleteSessionDirect(sessionId) {
+            await window.studyTracker.deleteSession(sessionId);
+            await refreshData();
+            
+            if (currentModalDate && currentModalSubject) {
+                openSessionModal(currentModalDate, currentModalSubject);
+            }
+        }
+
+        async function resolveIdle(shouldDeduct) {
+            if (shouldDeduct && activeIdleSeconds > 0) {
+                await window.studyTracker.deductIdleTime(activeIdleSeconds);
+            }
+            document.getElementById('idle-modal').classList.add('hidden');
+            activeIdleSeconds = 0;
+            await refreshData();
+        }
+
+        function updateSubjectFilterDropdown() {
+            const dropdown = document.getElementById('filter-subject');
+            const currentVal = dropdown.value || 'combined'; 
+            
+            dropdown.innerHTML = `
+                <option value="combined">Samlet Trend (Total)</option>
+                <option value="all">Alle Fag (Opdelt)</option>
+            `;
+            
+            subjectsLocal.forEach(subj => {
+                const opt = document.createElement('option');
+                opt.value = subj.id; opt.innerText = subj.name.substring(0,30)+'...';
+                dropdown.appendChild(opt);
+            });
+            
+            if (Array.from(dropdown.options).some(o => o.value === currentVal)) {
+                dropdown.value = currentVal;
+            }
+        }
+
+        function updateProgressChart() {
+            const timeFilter = document.getElementById('filter-time').value;
+            const subjFilter = document.getElementById('filter-subject').value;
+            const tagFilter = document.getElementById('filter-tag').value; 
+
+            let dataToProcess = allSessionsLocal.slice().sort((a,b) => new Date(a.startTime) - new Date(b.startTime));
+            
+            if (tagFilter !== 'all') {
+                dataToProcess = dataToProcess.filter(s => (s.tag || 'Generelt') === tagFilter);
+            }
+
+            const allLabelsMap = new Map();
+            dataToProcess.forEach(s => {
+                const date = new Date(s.startTime);
+                let label = '';
+                if (timeFilter === 'day') label = date.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' });
+                else if (timeFilter === 'week') label = getBackendWeekLabel(date);
+                else if (timeFilter === 'month') label = date.toLocaleDateString('da-DK', { month: 'short', year: 'numeric' });
+                allLabelsMap.set(label, true);
+            });
+            
+            let labels = Array.from(allLabelsMap.keys());
+            
+            if (timeFilter === 'day') labels = labels.slice(-14); 
+            else if (timeFilter === 'week') labels = labels.slice(-8); 
+
+            const datasets = [];
+            const colors = [
+                { border: '#10b981', bg: 'rgba(16, 185, 129, 0.1)', point: '#10b981' }, 
+                { border: '#06b6d4', bg: 'rgba(6, 182, 212, 0.1)', point: '#06b6d4' }, 
+                { border: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)', point: '#f59e0b' }  
+            ];
+
+            if (subjFilter === 'combined') {
+                const dataHours = labels.map(label => {
+                    const sessionsInPeriod = dataToProcess.filter(s => {
+                        const date = new Date(s.startTime);
+                        let sLabel = '';
+                        if (timeFilter === 'day') sLabel = date.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' });
+                        else if (timeFilter === 'week') sLabel = getBackendWeekLabel(date);
+                        else if (timeFilter === 'month') sLabel = date.toLocaleDateString('da-DK', { month: 'short', year: 'numeric' });
+                        return sLabel === label;
+                    });
+                    const totalSec = sessionsInPeriod.reduce((sum, s) => sum + s.duration, 0);
+                    return (totalSec / 3600).toFixed(2);
+                });
+                datasets.push({
+                    label: 'Samlet Tid',
+                    data: dataHours,
+                    borderColor: '#8b5cf6', 
+                    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.3,
+                    pointBackgroundColor: '#a78bfa',
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                });
+            } else {
+                let subjectsToDraw = subjectsLocal;
+                if (subjFilter !== 'all') {
+                    subjectsToDraw = subjectsLocal.filter(s => s.id === subjFilter);
+                }
+
+                subjectsToDraw.forEach((subj, index) => {
+                    const dataHours = labels.map(label => {
+                        const sessionsInPeriod = dataToProcess.filter(s => {
+                            if (s.subjectId !== subj.id) return false;
+                            const date = new Date(s.startTime);
+                            let sLabel = '';
+                            if (timeFilter === 'day') sLabel = date.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' });
+                            else if (timeFilter === 'week') sLabel = getBackendWeekLabel(date);
+                            else if (timeFilter === 'month') sLabel = date.toLocaleDateString('da-DK', { month: 'short', year: 'numeric' });
+                            return sLabel === label;
+                        });
+                        const totalSec = sessionsInPeriod.reduce((sum, s) => sum + s.duration, 0);
+                        return (totalSec / 3600).toFixed(2);
+                    });
+                    
+                    const colorObj = colors[index % colors.length];
+
+                    datasets.push({
+                        label: subj.name.substring(0, 20) + (subj.name.length > 20 ? '...' : ''),
+                        data: dataHours,
+                        borderColor: colorObj.border,
+                        backgroundColor: colorObj.bg,
+                        borderWidth: 3,
+                        fill: subjectsToDraw.length === 1, 
+                        tension: 0.3,
+                        pointBackgroundColor: colorObj.point,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    });
+                });
+            }
+
+            const ctx = document.getElementById('progress-line-chart').getContext('2d');
+            if(myLineChart) {
+                myLineChart.data.labels = labels;
+                myLineChart.data.datasets = datasets;
+                myLineChart.options.plugins.legend.display = datasets.length > 1; 
+                myLineChart.update();
+            } else {
+                myLineChart = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels: labels, datasets: datasets },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { 
+                            legend: { display: datasets.length > 1, position: 'bottom', labels: { color: '#94a3b8' } }, 
+                            datalabels: { display: false } 
+                        },
+                        scales: {
+                            y: { beginAtZero: true, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' }, title: { display: true, text: 'Timer', color: '#64748b' } },
+                            x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+                        }
+                    }
+                });
+            }
+        }
+
+        setInterval(() => {
+            if (activeTimerLocal && activeTimerLocal.startTime) {
+                const elapsedSeconds = Math.floor((Date.now() - new Date(activeTimerLocal.startTime).getTime()) / 1000);
+                
+                const activeSubj = subjectsLocal.find(s => s.id === activeTimerLocal.subjectId);
+                const banner = document.getElementById('live-timer-banner');
+                if (activeSubj) {
+                    banner.classList.remove('hidden');
+                    banner.classList.add('flex');
+                    document.getElementById('live-timer-text').innerText = `${activeSubj.name.substring(0, 15)}... - ${formatSecondsToDisplay(elapsedSeconds)}`;
+                }
+
+                const liveUr = document.getElementById(`live-time-${activeTimerLocal.subjectId}`);
+                if (liveUr) liveUr.innerText = formatSecondsToDisplay(elapsedSeconds);
+
+                const accumulatedLabel = document.getElementById(`accumulated-${activeTimerLocal.activeTimer ? activeTimerLocal.subjectId : ''}`);
+                // Lille fiks til at beskytte ticker mod manglende ID
+                const activeId = activeTimerLocal.subjectId;
+                const activeAccumulatedLabel = document.getElementById(`accumulated-${activeId}`);
+                if (activeAccumulatedLabel) {
+                    const baseToday = todayStatsLocal[activeId] || 0;
+                    activeAccumulatedLabel.innerText = formatSecondsToHoursMinutes(baseToday + elapsedSeconds);
+                }
+            } else {
+                document.getElementById('live-timer-banner').classList.add('hidden');
+            }
+        }, 1000);
+
+        async function refreshData() {
+            const state = await window.studyTracker.getState();
+            todayStatsLocal = await window.studyTracker.getTodayStats();
+            weeklyStatsLocal = await window.studyTracker.getWeeklyStats();
+            
+            subjectsLocal = state.subjects || [];
+            allSessionsLocal = state.sessions || []; 
+            activeTimerLocal = state.activeTimer;
+
+            if (!currentWeekLabel) currentWeekLabel = getBackendWeekLabel(new Date());
+
+            renderTimers();
+            renderWeeklyTable();
+            calculateAllTimeBestDay();
+            updateStatsDisplay(lockedWeekLabel || currentWeekLabel);
+            
+            updateSubjectFilterDropdown();
+            if(!document.getElementById('page-progress').classList.contains('hidden')) updateProgressChart();
+        }
+
+        window.onload = async () => {
+            await refreshData();
+            
+            window.studyTracker.onIdleDetected((data) => {
+                activeIdleSeconds = data.durationSeconds;
+                const mins = Math.floor(activeIdleSeconds / 60);
+                const secs = activeIdleSeconds % 60;
+                document.getElementById('idle-modal-time').innerText = `${mins} min og ${secs} sek`;
+                document.getElementById('idle-modal').classList.remove('hidden');
+            });
+
+            window.studyTracker.onStateUpdated(async () => {
+                await refreshData();
+            });
+        };
+    </script>
+</body>
+</html>

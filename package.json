@@ -1,0 +1,25 @@
+{
+  "name": "study-tracker",
+  "version": "1.0.0",
+  "description": "Track study time across three subjects",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [
+    "study",
+    "timer",
+    "tracker"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "chart.js": "^4.4.8"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  },
+  "allowScripts": {
+    "electron": true
+  }
+}
