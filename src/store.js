@@ -128,6 +128,15 @@ class StudyStore {
     return this.getState();
   }
 
+  // NYT: Trækker inaktiv tid fra den aktive timer ved at rykke starttidspunktet frem
+  deductIdleTime(seconds) {
+    if (!this.data.activeTimer || !seconds) return;
+    const start = new Date(this.data.activeTimer.startTime);
+    const adjustedStart = new Date(start.getTime() + seconds * 1000);
+    this.data.activeTimer.startTime = adjustedStart.toISOString();
+    this.save();
+  }
+
   deleteSession(sessionId) {
     this.data.sessions = this.data.sessions.filter(s => s.id !== sessionId);
     this.save();

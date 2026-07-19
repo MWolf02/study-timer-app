@@ -106,7 +106,31 @@
                 
                 <div class="bg-[#161a23]/50 border border-slate-800 rounded-2xl p-6 flex flex-col">
                     <h3 class="text-lg font-bold tracking-tight text-slate-300 mb-6">Overblik <span id="overview-subtitle" class="text-sm font-normal text-emerald-400 ml-2"></span></h3>
-                    
+                    <div class="bg-[#0f1117]/60 border border-slate-800 p-5 rounded-xl flex items-center justify-between mb-4">
+    <div>
+        <span class="text-xs text-slate-500 block uppercase font-semibold mb-1">Ugentligt Mål (30 t)</span>
+        <span class="text-2xl font-bold text-slate-200"><span id="goal-current-hours">0</span> / 30 t</span>
+        <p class="text-sm text-slate-400 mt-1" id="goal-status-text">Klar til en ny uge!</p>
+    </div>
+    <div class="relative w-16 h-16">
+        <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+            <!-- Definerer præcis samme gradient som headeren -->
+            <defs>
+                <linearGradient id="header-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#34d399" /> <!-- emerald-400 -->
+                    <stop offset="100%" stop-color="#22d3ee" /> <!-- cyan-400 -->
+                </linearGradient>
+            </defs>
+            <!-- Tom baggrundscirkel -->
+            <circle cx="50" cy="50" r="42" stroke="#1e293b" stroke-width="8" fill="none" />
+            <!-- Progress cirkel (264 er cirka 2 * pi * 42) -->
+            <circle id="goal-progress-circle" cx="50" cy="50" r="42" stroke="url(#header-gradient)" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="263.89" stroke-dashoffset="263.89" class="transition-all duration-1000 ease-out" />
+        </svg>
+        <div class="absolute inset-0 flex items-center justify-center">
+            <span id="goal-percentage" class="text-xs font-bold text-slate-300">0%</span>
+        </div>
+    </div>
+</div>
                     <div class="grid grid-cols-2 gap-4">
                         <div class="bg-[#0f1117]/60 border border-slate-800 p-4 rounded-xl flex flex-col justify-center">
                             <span class="text-xs text-slate-500 block uppercase font-semibold">Total studietid</span>
@@ -453,6 +477,36 @@
 
             const chartData = subjectsLocal.map(subj => subjectTotals[subj.id]);
             updatePieChart(chartData, subjectsLocal.map(s => s.name.substring(0, 15) + '...'));
+            
+            const goalSeconds = 30 * 3600; // 30 timer i sekunder
+    
+    // Sikrer at procenterne ikke overstiger 100 visuelt
+    const progressPercent = Math.min((grandTotal / goalSeconds) * 100, 100); 
+    const circleCircumference = 263.89; // 2 * pi * 42 (radius)
+    const strokeOffset = circleCircumference - (progressPercent / 100) * circleCircumference;
+
+    // Opdaterer tekster
+    document.getElementById('goal-current-hours').innerText = (grandTotal / 3600).toFixed(1).replace('.0', '');
+    document.getElementById('goal-percentage').innerText = Math.floor(progressPercent) + '%';
+    
+    // Animerer cirklen
+    document.getElementById('goal-progress-circle').style.strokeDashoffset = strokeOffset;
+
+    // Dynamisk motivationstekst
+    const statusText = document.getElementById('goal-status-text');
+    if (progressPercent >= 100) {
+        statusText.innerText = "Mål nået! Fantastisk arbejde 🎉";
+        statusText.className = "text-sm text-emerald-400 mt-1 font-medium";
+    } else if (progressPercent >= 50) {
+        statusText.innerText = "Over halvvejs, fortsæt tempoet!";
+        statusText.className = "text-sm text-cyan-400 mt-1";
+    } else if (progressPercent > 0) {
+        statusText.innerText = "God start på ugen!";
+        statusText.className = "text-sm text-slate-400 mt-1";
+    } else {
+        statusText.innerText = "Klar til en ny uge!";
+        statusText.className = "text-sm text-slate-500 mt-1";
+    }
         }
 
         function calculateAllTimeBestDay() {
